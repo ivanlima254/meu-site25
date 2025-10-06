@@ -1,0 +1,135 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Histórico Dobrar - Pinbet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body {
+    font-family: Arial; 
+    background:#0a3; /* Fundo verde */
+    color:#fff; 
+    padding:20px; 
+    text-align:center;
+}
+h1 { margin-bottom:20px; }
+.history {
+    display:flex; 
+    flex-direction:column-reverse; /* Mais recentes embaixo */
+    align-items:flex-start; 
+    gap:5px; 
+    max-height:80vh;
+    overflow-y:auto; 
+    padding:10px;
+    border:1px solid #fff3;
+    background:#064;
+}
+.row {
+    display:flex;
+    flex-direction:row;
+    gap:8px;
+}
+.item {
+    display:flex; 
+    flex-direction:column; 
+    align-items:center; 
+    gap:3px;
+}
+.square {
+    width:30px; 
+    height:30px; 
+    border-radius:5px;
+}
+.red { background:red; }
+.gray { background:#555; } /* Cinza escuro */
+.white { background:white; border:1px solid #777; }
+.time { font-size:10px; color:#fff; }
+</style>
+</head>
+<body>
+<h1>Histórico Dobrar - Brasília</h1>
+<div id="history" class="history">Carregando...</div>
+
+<script>
+// Regras de mapeamento
+function getColorClass(num){
+    if(num === 0) return "white";        // Branco
+    if(num >= 1 && num <= 7) return "red";  // Vermelho
+    return "gray";                       // Todo o resto vira cinza escuro
+}
+
+// Converte UTC da API para horário de Brasília + 3 horas (HH:MM)
+function formatToBrasiliaPlus3(utcString){
+    const date = new Date(utcString);
+    date.setHours(date.getHours() + 3); // adiciona 3 horas
+    const hours = String(date.getHours()).padStart(2,'0');
+    const minutes = String(date.getMinutes()).padStart(2,'0');
+    return `${hours}:${minutes}`;
+}
+
+let historyData = []; // Vai acumulando até 5000
+
+async function fetchHistory(){
+    try{
+        const res = await fetch("http://localhost:5000/recent"); // Ajuste sua API
+        const data = await res.json();
+
+        // Ordena cronologicamente
+        const sorted = data.slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+
+        // Adiciona novos no histórico (sem duplicar)
+        sorted.forEach(item=>{
+            const num = item.roll ?? item.color;
+            if(!historyData.some(d=>d.id === item.id)){ 
+                historyData.push({...item, num});
+            }
+        });
+
+        // Mantém no máximo 5000 registros
+        if(historyData.length > 5000){
+            historyData = historyData.slice(historyData.length-5000);
+        }
+
+        renderHistory();
+
+    }catch(err){
+        document.getElementById("history").innerHTML="❌ Erro ao carregar histórico";
+        console.error(err);
+    }
+}
+
+function renderHistory(){
+    const historyDiv = document.getElementById("history");
+    historyDiv.innerHTML="";
+
+    // Sempre mostra todos até 5000, mas no mínimo 100
+    const min = 100;
+    const startIndex = Math.max(0, historyData.length - Math.max(min, historyData.length));
+
+    const toRender = historyData.slice(startIndex);
+
+    // Quebra em linhas de até 20 quadrados
+    for(let i=0; i<toRender.length; i+=20){
+        const row = document.createElement("div");
+        row.className = "row";
+
+        toRender.slice(i, i+20).forEach(item=>{
+            const colorClass = getColorClass(item.num);
+            const time = formatToBrasiliaPlus3(item.created_at); // HH:MM
+
+            const div = document.createElement("div");
+            div.className="item";
+            div.innerHTML = `<div class="square ${colorClass}"></div><div class="time">${time}</div>`;
+            row.appendChild(div);
+        });
+
+        historyDiv.appendChild(row);
+    }
+}
+
+// Atualiza a cada 2 segundos
+fetchHistory();
+setInterval(fetchHistory,2000);
+</script>
+</body>
+</html>
